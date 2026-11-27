@@ -192,13 +192,14 @@ function attach(node) {
   const instruction = widget(node, "instruction");
   if (instruction) {
     instruction.label = "日本語指示";
+    instruction.options = { ...(instruction.options || {}), getMinHeight: () => 160 };
     if (instruction.inputEl) instruction.inputEl.placeholder = "例：画像1の男性を、画像2の男性と入れ替える。背景とポーズは画像2のまま。";
   }
   const prompt = widget(node, "prompt");
   if (prompt) { prompt.label = "作成したPrompt"; if (prompt.inputEl) prompt.inputEl.readOnly = true; }
 
   node.addDOMWidget("h3_images", "custom", imagePanel(node), { serialize: false, hideOnZoom: false,
-    getMinHeight: () => 480 });
+    getMinHeight: () => 480, getMaxHeight: () => 480 });
   node.addWidget("button", "Prompt作成", null, () => createPrompt(node).catch(error => node.h3Status(error.message, true))).serialize = false;
   node.addWidget("button", "LLM設定", null, () => { try { openLLMSettings(node); } catch (error) { node.h3Status(error.message, true); } }).serialize = false;
   const status = document.createElement("p");
