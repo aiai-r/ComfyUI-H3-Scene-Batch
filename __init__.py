@@ -36,6 +36,9 @@ from .dasiwa_prompt import H3DaSiWaPrompt
 from . import dasiwa_records
 NODE_CLASS_MAPPINGS['H3DaSiWaPrompt'] = H3DaSiWaPrompt
 NODE_DISPLAY_NAME_MAPPINGS['H3DaSiWaPrompt'] = 'H3 DaSiWa Prompt (LLM)'
+from .edit_prompt import H3EditPrompt
+NODE_CLASS_MAPPINGS['H3EditPrompt'] = H3EditPrompt
+NODE_DISPLAY_NAME_MAPPINGS['H3EditPrompt'] = 'H3 Edit Prompt (LLM)'
 
 WEB_DIRECTORY = "./web"
 
