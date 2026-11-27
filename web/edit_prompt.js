@@ -43,11 +43,17 @@ async function upload(file) {
   return subfolder ? `${subfolder}/${name}` : name;
 }
 
-async function addFiles(node, files) {
+// One image dropped on a filled slot replaces it; otherwise the images are added after the last one,
+// so the list never has gaps.
+async function addFiles(node, files, index) {
   const images = [...files].filter(file => file.type.startsWith("image/"));
+  if (!images.length) return;
   const names = readImages(node);
-  if (names.length + images.length > MAX_IMAGES) throw new Error(`画像は${MAX_IMAGES}枚までです。`);
-  for (const file of images) names.push(await upload(file));
+  if (images.length === 1 && index < names.length) names[index] = await upload(images[0]);
+  else {
+    if (names.length + images.length > MAX_IMAGES) throw new Error(`画像は${MAX_IMAGES}枚までです。`);
+    for (const file of images) names.push(await upload(file));
+  }
   writeImages(node, names);
 }
 
@@ -115,53 +121,65 @@ function patchQueue() {
   api.__h3EditPromptPatched = true;
 }
 
+const SLOT_DRAG = "application/x-h3-edit-slot";
+
+// Nine fixed slots in a 3x3 grid. A file dropped or picked for a slot fills it; dragging a filled
+// slot onto another swaps them; x removes one and the later images move up so there are no gaps.
 function imagePanel(node) {
-  const panel = document.createElement("div");
-  panel.style.cssText = "display:flex;flex-direction:column;gap:6px;padding:4px;box-sizing:border-box";
   const grid = document.createElement("div");
-  grid.style.cssText = "display:grid;grid-template-columns:repeat(3,1fr);gap:6px";
+  grid.style.cssText = "display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:4px;box-sizing:border-box";
   const picker = document.createElement("input");
   picker.type = "file"; picker.accept = "image/*"; picker.multiple = true; picker.style.display = "none";
-  const add = document.createElement("button");
-  add.textContent = "画像を追加（ドロップも可）";
-  add.onclick = () => picker.click();
+  let target = 0;
   const fail = error => node.h3Status?.(error.message, true);
-  picker.onchange = () => { addFiles(node, picker.files).catch(fail).finally(() => { picker.value = ""; }); };
-  panel.addEventListener("dragover", event => { event.preventDefault(); event.stopPropagation(); });
-  panel.addEventListener("drop", event => {
-    event.preventDefault(); event.stopPropagation();
-    addFiles(node, event.dataTransfer?.files ?? []).catch(fail);
-  });
-  panel.append(grid, add, picker);
+  picker.onchange = () => { addFiles(node, picker.files, target).catch(fail).finally(() => { picker.value = ""; }); };
+  const panel = document.createElement("div");
+  panel.append(grid, picker);
 
-  const button = (text, title, onclick) => {
-    const element = document.createElement("button");
-    element.textContent = text; element.title = title; element.style.cssText = "flex:1;padding:0;min-width:0";
-    element.onclick = onclick;
-    return element;
-  };
   node.h3Render = () => {
     const names = readImages(node);
-    grid.replaceChildren(...names.map((name, index) => {
+    grid.replaceChildren(...Array.from({ length: MAX_IMAGES }, (_, index) => {
+      const name = names[index];
       const cell = document.createElement("div");
-      cell.style.cssText = "display:flex;flex-direction:column;gap:2px;font-size:11px;min-width:0";
+      cell.style.cssText = "position:relative;aspect-ratio:1;min-width:0;border:1px dashed #777;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:11px;color:#999;cursor:pointer;background:#0004;overflow:hidden";
       const label = document.createElement("span");
       label.textContent = `画像${index + 1}`;
-      const image = document.createElement("img");
-      image.src = viewURL(name); image.title = name;
-      image.style.cssText = "width:100%;aspect-ratio:1;object-fit:contain;background:#0006";
-      const move = (from, to) => { const next = [...names]; [next[from], next[to]] = [next[to], next[from]]; writeImages(node, next); };
-      const tools = document.createElement("div");
-      tools.style.cssText = "display:flex;gap:2px";
-      tools.append(
-        button("←", "前へ", () => index > 0 && move(index, index - 1)),
-        button("→", "後ろへ", () => index < names.length - 1 && move(index, index + 1)),
-        button("×", "外す", () => writeImages(node, names.filter((_, i) => i !== index))),
-      );
-      cell.append(label, image, tools);
+      label.style.cssText = "position:absolute;left:3px;top:2px;font-size:11px;color:#ddd;text-shadow:0 0 3px #000;pointer-events:none";
+      cell.addEventListener("dragover", event => { event.preventDefault(); event.stopPropagation(); cell.style.borderColor = "#4af"; });
+      cell.addEventListener("dragleave", () => { cell.style.borderColor = "#777"; });
+      cell.addEventListener("drop", event => {
+        event.preventDefault(); event.stopPropagation(); cell.style.borderColor = "#777";
+        const from = event.dataTransfer?.getData(SLOT_DRAG);
+        if (from !== "" && from !== undefined) {
+          const source = Number(from), to = Math.min(index, names.length - 1);
+          if (source === to) return;
+          const next = [...names]; [next[source], next[to]] = [next[to], next[source]];
+          writeImages(node, next);
+          return;
+        }
+        addFiles(node, event.dataTransfer?.files ?? [], index).catch(fail);
+      });
+      cell.onclick = () => { target = index; picker.click(); };
+      if (name) {
+        cell.style.borderStyle = "solid";
+        cell.draggable = true;
+        cell.addEventListener("dragstart", event => { event.stopPropagation(); event.dataTransfer.setData(SLOT_DRAG, String(index)); });
+        const image = document.createElement("img");
+        image.src = viewURL(name); image.title = name; image.draggable = false;
+        image.style.cssText = "width:100%;height:100%;object-fit:contain;pointer-events:none";
+        const remove = document.createElement("button");
+        remove.textContent = "×"; remove.title = "外す";
+        remove.style.cssText = "position:absolute;right:2px;top:2px;width:20px;height:20px;padding:0;line-height:18px;border-radius:10px;cursor:pointer";
+        remove.onclick = event => { event.stopPropagation(); writeImages(node, names.filter((_, i) => i !== index)); };
+        cell.append(image, label, remove);
+      } else {
+        const hint = document.createElement("span");
+        hint.textContent = "＋";
+        hint.style.cssText = "font-size:20px;pointer-events:none";
+        cell.append(label, hint);
+      }
       return cell;
     }));
-    add.disabled = names.length >= MAX_IMAGES;
   };
   return panel;
 }
@@ -180,7 +198,7 @@ function attach(node) {
   if (prompt) { prompt.label = "作成したPrompt"; if (prompt.inputEl) prompt.inputEl.readOnly = true; }
 
   node.addDOMWidget("h3_images", "custom", imagePanel(node), { serialize: false, hideOnZoom: false,
-    getMinHeight: () => 50 + Math.ceil(Math.max(1, readImages(node).length) / 3) * 150 });
+    getMinHeight: () => 480 });
   node.addWidget("button", "Prompt作成", null, () => createPrompt(node).catch(error => node.h3Status(error.message, true))).serialize = false;
   node.addWidget("button", "LLM設定", null, () => { try { openLLMSettings(node); } catch (error) { node.h3Status(error.message, true); } }).serialize = false;
   const status = document.createElement("p");
