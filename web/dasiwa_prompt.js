@@ -36,12 +36,13 @@ function sceneFromDirector(forge) {
   return { mode, assets };
 }
 
-async function writePrompt(helper, notify) {
+// instruction: used instead of the helper's own field when given (H3 Scene Loop passes each scene's text).
+export async function writePrompt(helper, notify, instructionOverride) {
   const directors = graphNodes().filter(n => n.comfyClass === "MiniMaxH3Director" && n.mode === 0);
   if (directors.length !== 1) throw new Error("有効なMiniMaxH3 Directorを1つだけ置いてください。");
   const forge = directors[0].__dasiwaH3Forge;
   if (!forge) throw new Error("MiniMaxH3 Directorの画面が読み込まれていません。");
-  const instruction = String(widget(helper, "instruction")?.value ?? "").trim();
+  const instruction = String(instructionOverride ?? widget(helper, "instruction")?.value ?? "").trim();
   if (!instruction) throw new Error("日本語指示を入力してください。");
   const duration = forge.duration();
   if (!duration) throw new Error("Directorの秒数を取得できません。");
