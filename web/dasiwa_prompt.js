@@ -85,7 +85,9 @@ function patchQueue() {
   const original = api.queuePrompt;
   api.queuePrompt = async function (number, data, ...rest) {
     const helpers = graphNodes().filter(n => n.type === TYPE && n.mode === 0);
-    if (!helpers.length) return original.apply(this, [number, data, ...rest]);
+    // With H3 Scene Loop in use, this node only lends its LLM settings: no prompt writing, no records.
+    const loop = graphNodes().some(n => n.type === "H3SceneLoop" && n.mode === 0);
+    if (!helpers.length || loop) return original.apply(this, [number, data, ...rest]);
     const helper = helpers[0];
     const notify = (text, failed = false) => helper.h3Status?.(text, failed);
     if (helpers.length > 1) { notify("H3 DaSiWa Promptは1つだけにしてください。", true); throw new Error("H3 DaSiWa Promptは1つだけにしてください。"); }
