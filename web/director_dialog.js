@@ -91,7 +91,8 @@ export class DirectorLLM {
       const reference = referenceDescriptions(scene).find(r => r.kind === "image" && scene.assets[r.asset_index] === asset);
       const target = { image_number: (asset.slot ?? scene.assets.filter(a => a.kind === "image").indexOf(asset)) + 1,
         label: reference.label, role: asset.role ?? "reference", note: asset.note ?? "" };
-      const graph = draftGraph(config, single, { shots: [] }, "analysis", instruction, "", null, "", "", true, target);
+      // Analyze the image alone: the scene instruction made the LLM describe people that are not in this image.
+      const graph = draftGraph(config, single, { shots: [] }, "analysis", "", "", null, "", "", true, target);
       if (force) graph.writer.inputs.seed = crypto.getRandomValues(new Uint32Array(1))[0];
       const text = await this.execute(graph, `画像解析中：${asset.file}`);
       if (current !== await this.imageKey(asset)) throw new Error("処理中に画像が変わりました。解析を再実行してください。");
