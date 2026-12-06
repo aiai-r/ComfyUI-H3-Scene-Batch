@@ -2,6 +2,7 @@ import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { DirectorLLM, openLLMSettings } from "./director_dialog.js";
 import { recordQueued, openRecords, runBatchFolder } from "./dasiwa_records.js";
+import { openImageAnalysis } from "./dasiwa_analysis.js";
 
 // Writes Scene Director's LLM prompt into DaSiWa's MiniMaxH3 Director right before queueing.
 const TYPE = "H3DaSiWaPrompt";
@@ -132,6 +133,12 @@ function attach(node) {
   }
   node.addWidget("button", "Prompt作成のみ", null, () => createPrompt(node, (text, failed) => node.h3Status(text, failed))
     .catch(error => node.h3Status(error.message, true))).serialize = false;
+  node.addWidget("button", "画像解析の確認・再解析", null, () => {
+    const directors = graphNodes().filter(n => n.comfyClass === "MiniMaxH3Director" && n.mode === 0);
+    if (directors.length !== 1 || !directors[0].__dasiwaH3Forge) { node.h3Status("有効なMiniMaxH3 Directorを1つだけ置いてください。", true); return; }
+    try { openImageAnalysis(node, sceneFromDirector(directors[0].__dasiwaH3Forge)).catch(error => node.h3Status(error.message, true)); }
+    catch (error) { node.h3Status(error.message, true); }
+  }).serialize = false;
   node.addWidget("button", "LLM設定", null, () => { try { openLLMSettings(node); } catch (error) { node.h3Status(error.message, true); } }).serialize = false;
   node.addWidget("button", "記録一覧・書き出し", null, () => openRecords(node).catch(error => node.h3Status(error.message, true))).serialize = false;
   node.addWidget("button", "このフォルダを一括実行", null, () => runBatchFolder(folder?.value ?? "", (text, failed) => node.h3Status(text, failed), String(recordName?.value ?? "").trim())
